@@ -21,6 +21,23 @@ MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 MAX_SOURCE_IMAGES = 50
 TRAINING_ITERATIONS = 10000
 
+PYTHON_PACKAGES = {
+    "colorama": "colorama",
+    "cv2": "opencv-python-headless",
+    "ffmpeg": "ffmpeg-python",
+    "h5py": "h5py",
+    "imageio_ffmpeg": "imageio-ffmpeg",
+    "numexpr": "numexpr",
+    "numpy": "numpy",
+    "PIL": "Pillow",
+    "PyQt5": "PyQt5",
+    "scipy": "scipy",
+    "skimage": "scikit-image",
+    "tensorflow": "tensorflow",
+    "tf2onnx": "tf2onnx",
+    "tqdm": "tqdm",
+}
+
 JOB_LOCK = threading.Lock()
 JOB = {
     "status": "idle",
@@ -272,6 +289,55 @@ def append_log(line):
                 JOB["message"] = "Training the Quick96 model."
 
 
+def _missing_python_module(output):
+    if "libGL.so.1" in output and "cv2" in output:
+        return "cv2"
+    match = re.search(r"No module named ['\"]([^'\"]+)['\"]", output)
+    if not match:
+        return None
+    module = match.group(1).split(".", 1)[0]
+    if module not in PYTHON_PACKAGES:
+        return None
+    return module
+
+
+def _install_python_package(module):
+    package = PYTHON_PACKAGES[module]
+    update_job(message="Installing missing Python dependency: %s." % package)
+    append_log("Installing missing Python dependency: %s\n" % package)
+    if module == "cv2":
+        uninstall = subprocess.run(
+            [sys.executable, "-m", "pip", "uninstall", "-y", "opencv-python"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            universal_newlines=True,
+        )
+        if uninstall.stdout:
+            for line in uninstall.stdout.splitlines():
+                append_log(line + "\n")
+        if uninstall.returncode:
+            detail = (uninstall.stdout or "").strip()
+            raise RuntimeError(
+                "Could not replace opencv-python with the headless package (exit code %d). %s"
+                % (uninstall.returncode, detail[-3000:])
+            )
+    result = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", package],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        universal_newlines=True,
+    )
+    if result.stdout:
+        for line in result.stdout.splitlines():
+            append_log(line + "\n")
+    if result.returncode:
+        detail = (result.stdout or "").strip()
+        raise RuntimeError(
+            "Could not install missing Python dependency %s (exit code %d). %s"
+            % (package, result.returncode, detail[-3000:])
+        )
+
+
 def job_status():
     with JOB_LOCK:
         return {
@@ -291,25 +357,34 @@ def remove_work_dir(work_dir):
 
 
 def _run_command(arguments, stage):
-    update_job(message=stage)
     command = [sys.executable, "-u", str(ROOT / "main.py")] + arguments
-    process = subprocess.Popen(
-        command,
-        cwd=str(ROOT),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        universal_newlines=True,
-        bufsize=1,
-    )
-    tail = []
-    for line in iter(process.stdout.readline, ""):
-        tail.append(line)
-        if len(tail) > 80:
-            del tail[0]
-        append_log(line)
-    return_code = process.wait()
-    if return_code:
+    installed_modules = set()
+    while True:
+        update_job(message=stage)
+        process = subprocess.Popen(
+            command,
+            cwd=str(ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            universal_newlines=True,
+            bufsize=1,
+        )
+        tail = []
+        for line in iter(process.stdout.readline, ""):
+            tail.append(line)
+            if len(tail) > 80:
+                del tail[0]
+            append_log(line)
+        return_code = process.wait()
+        if not return_code:
+            return
+
         detail = "".join(tail).strip()
+        missing_module = _missing_python_module(detail)
+        if missing_module is not None and missing_module not in installed_modules:
+            installed_modules.add(missing_module)
+            _install_python_package(missing_module)
+            continue
         raise RuntimeError("%s failed (exit code %d). %s" % (stage, return_code, detail[-3000:]))
 
 

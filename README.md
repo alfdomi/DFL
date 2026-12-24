@@ -162,11 +162,13 @@ Unfortunately, there is no "make everything ok" button in DeepFaceLab. You shoul
 
 ## Local upload interface
 
-For a basic browser-based face-swap workflow, start the local interface from an environment that has DeepFaceLab's dependencies and FFmpeg installed:
+For a basic browser-based face-swap workflow, start the local interface with Python. It uses the FFmpeg command-line executable from `PATH` when available; otherwise, it can install `imageio-ffmpeg` (which includes an FFmpeg executable) the first time a video is processed. Internet access and working `pip` are required for that fallback. The `ffmpeg-python` package alone is only a wrapper and does not include the executable.
 
 ```bash
 python webui.py
 ```
+
+When a workflow command encounters a missing supported Python dependency, the interface installs it with the current Python interpreter's `pip` and retries the command. An internet connection and working `pip` are required for these first-time installs; install dependencies manually if automatic installation fails.
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000), upload source-face media and one target photo or video, and download the result when processing finishes. The first version uses Quick96 and trains for 10,000 iterations. Source videos are sampled at one frame per second; JPG/PNG photos are also accepted. A source video or several clear source photos generally work better than one photo. Training time and output quality depend on the available hardware and input media.
 

@@ -1,9 +1,30 @@
 import subprocess
+import shutil
 import numpy as np
 import ffmpeg
 from pathlib import Path
 from core import pathex
 from core.interact import interact as io
+
+def _ffmpeg_executable():
+    executable = shutil.which("ffmpeg")
+    if executable:
+        return executable
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def _video_metadata(input_path):
+    import imageio_ffmpeg
+
+    frames = imageio_ffmpeg.read_frames(str(input_path))
+    try:
+        return next(frames)
+    except StopIteration:
+        raise RuntimeError("Could not read video metadata from %s." % input_path)
+    finally:
+        frames.close()
+
 
 def extract_video(input_file, output_dir, output_ext=None, fps=None):
     input_file_path = Path(input_file)
@@ -44,9 +65,20 @@ def extract_video(input_file, output_dir, output_ext=None, fps=None):
     job = job.output( str (output_path / ('%5d.'+output_ext)), **kwargs )
 
     try:
-        job = job.run()
-    except:
-        io.log_err ("ffmpeg fail, job commandline:" + str(job.compile()) )
+        job.run(cmd=_ffmpeg_executable(), capture_stderr=True)
+    except FileNotFoundError as error:
+        raise RuntimeError(
+            "FFmpeg executable not found. Install FFmpeg or allow installation of imageio-ffmpeg."
+        ) from error
+    except ffmpeg.Error as error:
+        stderr = error.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        detail = stderr.strip() if stderr else str(error)
+        raise RuntimeError(
+            "FFmpeg failed to extract video frames. Command: %s\n%s"
+            % (" ".join(job.compile()), detail)
+        ) from error
 
 def cut_video ( input_file, from_time=None, to_time=None, audio_track_id=None, bitrate=None):
     input_file_path = Path(input_file)
@@ -81,7 +113,7 @@ def cut_video ( input_file, from_time=None, to_time=None, audio_track_id=None, b
     job = ffmpeg.output(job_v, job_a, str(output_file_path), **kwargs).overwrite_output()
 
     try:
-        job = job.run()
+        job = job.run(cmd=_ffmpeg_executable())
     except:
         io.log_err ("ffmpeg fail, job commandline:" + str(job.compile()) )
 
@@ -140,7 +172,7 @@ def denoise_image_sequence( input_dir, ext=None, factor=None ):
            )
 
     try:
-        job = job.run()
+        job = job.run(cmd=_ffmpeg_executable())
     except:
         io.log_err ("ffmpeg fail, job commandline:" + str(job.compile()) )
 
@@ -186,8 +218,6 @@ def video_from_sequence( input_dir, output_file, reference_file=None, ext=None, 
     if lossless is None:
         lossless = io.input_bool ("Use lossless codec", False)
 
-    video_id = None
-    audio_id = None
     ref_in_a = None
     if reference_file_path is not None:
         if reference_file_path.suffix == '.*':
@@ -200,21 +230,10 @@ def video_from_sequence( input_dir, output_file, reference_file=None, ext=None, 
             io.log_err("reference_file not found.")
             return
 
-        #probing reference file
-        probe = ffmpeg.probe (str(reference_file_path))
-
-        #getting first video and audio streams id with fps
-        for stream in probe['streams']:
-            if video_id is None and stream['codec_type'] == 'video':
-                video_id = stream['index']
-                fps = stream['r_frame_rate']
-
-            if audio_id is None and stream['codec_type'] == 'audio':
-                audio_id = stream['index']
-
-        if audio_id is not None:
-            #has audio track
-            ref_in_a = ffmpeg.input (str(reference_file_path))[str(audio_id)]
+        metadata = _video_metadata(reference_file_path)
+        fps = metadata.get("fps") or 25
+        if include_audio:
+            ref_in_a = ffmpeg.input(str(reference_file_path))["a:0?"]
 
     if fps is None:
         #if fps not specified and not overwritten by reference-file
@@ -257,7 +276,7 @@ def video_from_sequence( input_dir, output_file, reference_file=None, ext=None, 
     job = ( ffmpeg.output(*output_args, **output_kwargs).overwrite_output() )
 
     try:
-        job_run = job.run_async(pipe_stdin=True)
+        job_run = job.run_async(cmd=_ffmpeg_executable(), pipe_stdin=True)
 
         for image_path in input_image_paths:
             with open (image_path, "rb") as f:

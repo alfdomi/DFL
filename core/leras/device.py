@@ -170,6 +170,8 @@ class Devices(object):
         p = multiprocessing.Process(target=Devices._get_tf_devices_proc, args=(q,), daemon=True)
         p.start()
         p.join()
+        if p.exitcode != 0:
+            raise RuntimeError("TensorFlow device discovery process failed (exit code %s)." % p.exitcode)
         
         visible_devices = q.get()
 
