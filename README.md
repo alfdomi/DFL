@@ -160,6 +160,18 @@ Unfortunately, there is no "make everything ok" button in DeepFaceLab. You shoul
 
 </table>
 
+## Local upload interface
+
+For a basic browser-based face-swap workflow, start the local interface from an environment that has DeepFaceLab's dependencies and FFmpeg installed:
+
+```bash
+python webui.py
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000), upload source-face media and one target photo or video, and download the result when processing finishes. The first version uses Quick96 and trains for 10,000 iterations. Source videos are sampled at one frame per second; JPG/PNG photos are also accepted. A source video or several clear source photos generally work better than one photo. Training time and output quality depend on the available hardware and input media.
+
+This interface runs entirely on the local machine and uses the existing DeepFaceLab extraction, training, and merge steps. The repository contains model code, not pre-trained face-swap weights, so each job trains a model from its source and target uploads.
+
 <table align="center" border="0">
 
 <tr><td colspan=2 align="center">

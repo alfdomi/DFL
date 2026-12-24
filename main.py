@@ -42,6 +42,7 @@ if __name__ == "__main__":
                         image_size              = arguments.image_size,
                         jpeg_quality            = arguments.jpeg_quality,
                         cpu_only                = arguments.cpu_only,
+                        silent_start            = arguments.silent_start,
                         force_gpu_idxs          = [ int(x) for x in arguments.force_gpu_idxs.split(',') ] if arguments.force_gpu_idxs is not None else None,
                       )
 
@@ -59,6 +60,7 @@ if __name__ == "__main__":
     p.add_argument('--manual-output-debug-fix', action="store_true", dest="manual_output_debug_fix", default=False, help="Performs manual reextract input-dir frames which were deleted from [output_dir]_debug\ dir.")
     p.add_argument('--manual-window-size', type=int, dest="manual_window_size", default=1368, help="Manual fix window size. Default: 1368.")
     p.add_argument('--cpu-only', action="store_true", dest="cpu_only", default=False, help="Extract on CPU..")
+    p.add_argument('--silent-start', action="store_true", dest="silent_start", default=False, help="Automatically choose the best available device.")
     p.add_argument('--force-gpu-idxs', dest="force_gpu_idxs", default=None, help="Force to choose GPU indexes separated by comma.")
 
     p.set_defaults (func=process_extract)
@@ -132,6 +134,8 @@ if __name__ == "__main__":
                   'silent_start'             : arguments.silent_start,
                   'execute_programs'         : [ [int(x[0]), x[1] ] for x in arguments.execute_program ],
                   'debug'                    : arguments.debug,
+                  'target_iter'              : arguments.target_iter,
+                  'stop_at_target'           : arguments.stop_at_target,
                   }
         from mainscripts import Trainer
         Trainer.main(**kwargs)
@@ -149,6 +153,8 @@ if __name__ == "__main__":
     p.add_argument('--cpu-only', action="store_true", dest="cpu_only", default=False, help="Train on CPU.")
     p.add_argument('--force-gpu-idxs', dest="force_gpu_idxs", default=None, help="Force to choose GPU indexes separated by comma.")
     p.add_argument('--silent-start', action="store_true", dest="silent_start", default=False, help="Silent start. Automatically chooses Best GPU and last used model.")
+    p.add_argument('--target-iter', type=int, dest="target_iter", default=None, help="Stop training at this iteration.")
+    p.add_argument('--stop-at-target', action="store_true", dest="stop_at_target", default=False, help="Exit after saving the model at the target iteration.")
     
     p.add_argument('--execute-program', dest="execute_program", default=[], action='append', nargs='+')
     p.set_defaults (func=process_train)
@@ -174,7 +180,11 @@ if __name__ == "__main__":
                       output_mask_path       = Path(arguments.output_mask_dir),
                       aligned_path           = Path(arguments.aligned_dir) if arguments.aligned_dir is not None else None,
                       force_gpu_idxs         = arguments.force_gpu_idxs,
-                      cpu_only               = arguments.cpu_only)
+                      cpu_only               = arguments.cpu_only,
+                      interactive            = arguments.interactive_merger,
+                      default_settings       = arguments.default_settings,
+                      subprocess_count       = arguments.workers,
+                      silent_start           = arguments.silent_start)
 
     p = subparsers.add_parser( "merge", help="Merger")
     p.add_argument('--input-dir', required=True, action=fixPathAction, dest="input_dir", help="Input directory. A directory containing the files you wish to process.")
@@ -186,6 +196,10 @@ if __name__ == "__main__":
     p.add_argument('--force-model-name', dest="force_model_name", default=None, help="Forcing to choose model name from model/ folder.")
     p.add_argument('--cpu-only', action="store_true", dest="cpu_only", default=False, help="Merge on CPU.")
     p.add_argument('--force-gpu-idxs', dest="force_gpu_idxs", default=None, help="Force to choose GPU indexes separated by comma.")
+    p.add_argument('--no-interactive', action="store_false", dest="interactive_merger", default=None, help="Run merger without the interactive interface.")
+    p.add_argument('--default-settings', action="store_true", dest="default_settings", default=False, help="Use the model's default merger settings.")
+    p.add_argument('--workers', type=int, dest="workers", default=None, help="Number of merger workers.")
+    p.add_argument('--silent-start', action="store_true", dest="silent_start", default=False, help="Automatically choose the best available device.")
     p.set_defaults(func=process_merge)
 
     videoed_parser = subparsers.add_parser( "videoed", help="Video processing.").add_subparsers()

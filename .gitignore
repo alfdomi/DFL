@@ -2,6 +2,8 @@
 !*.py
 !*.md
 !*.txt
+!tests/
+!tests/*.py
 !*.jpg
 !requirements*
 !Dockerfile*

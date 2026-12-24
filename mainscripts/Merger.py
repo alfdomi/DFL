@@ -26,7 +26,11 @@ def main (model_class_name=None,
           output_mask_path=None,
           aligned_path=None,
           force_gpu_idxs=None,
-          cpu_only=None):
+          cpu_only=None,
+          interactive=None,
+          default_settings=False,
+          subprocess_count=None,
+          silent_start=False):
     io.log_info ("Running merger.\r\n")
 
     try:
@@ -50,7 +54,8 @@ def main (model_class_name=None,
                                                       saved_models_path=saved_models_path,
                                                       force_gpu_idxs=force_gpu_idxs,
                                                       force_model_name=force_model_name,
-                                                      cpu_only=cpu_only)
+                                                      cpu_only=cpu_only,
+                                                      silent_start=silent_start)
 
         predictor_func, predictor_input_shape, cfg = model.get_MergerConfig()
 
@@ -69,13 +74,19 @@ def main (model_class_name=None,
                                                     place_model_on_cpu=True,
                                                     run_on_cpu=run_on_cpu)
 
-        is_interactive = io.input_bool ("Use interactive merger?", True) if not io.is_colab() else False
+        if interactive is None:
+            is_interactive = io.input_bool ("Use interactive merger?", True) if not io.is_colab() else False
+        else:
+            is_interactive = interactive
 
-        if not is_interactive:
+        if not is_interactive and not default_settings:
             cfg.ask_settings()
             
-        subprocess_count = io.input_int("Number of workers?", max(8, multiprocessing.cpu_count()), 
-                                        valid_range=[1, multiprocessing.cpu_count()], help_message="Specify the number of threads to process. A low value may affect performance. A high value may result in memory error. The value may not be greater than CPU cores." )
+        if subprocess_count is None:
+            subprocess_count = io.input_int("Number of workers?", max(8, multiprocessing.cpu_count()),
+                                            valid_range=[1, multiprocessing.cpu_count()], help_message="Specify the number of threads to process. A low value may affect performance. A high value may result in memory error. The value may not be greater than CPU cores.")
+        else:
+            subprocess_count = max(1, min(int(subprocess_count), multiprocessing.cpu_count()))
 
         input_path_image_paths = pathex.get_image_paths(input_path)
 

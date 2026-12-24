@@ -27,6 +27,8 @@ def trainerThread (s2c, c2s, e,
                     silent_start=False,
                     execute_programs = None,
                     debug=False,
+                    target_iter=None,
+                    stop_at_target=False,
                     **kwargs):
     while True:
         try:
@@ -56,6 +58,9 @@ def trainerThread (s2c, c2s, e,
                         cpu_only=cpu_only,
                         silent_start=silent_start,
                         debug=debug)
+
+            if target_iter is not None:
+                model.target_iter = max(0, int(target_iter))
 
             is_reached_goal = model.is_reached_iter_goal()
 
@@ -177,6 +182,9 @@ def trainerThread (s2c, c2s, e,
                     if is_reached_goal:
                         model.pass_one_iter()
                     send_preview()
+
+                if stop_at_target and is_reached_goal:
+                    break
 
                 if debug:
                     time.sleep(0.005)
